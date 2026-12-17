@@ -7,13 +7,17 @@ OUT_DIR := ./bin
 fmt:
 	@go fmt ./...
 
+.PHONY: vet
+vet:
+	@go vet ./...
+
 .PHONY: test
 test:
 	@go test -v -race -cover ./...
 
 .PHONY: run
 run:
-	@go run cmd/poller/maing.go
+	@go run $(CMD)
 
 .PHONY: build
 build:

@@ -5,14 +5,14 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/andy-takker/telegram_channel_parser_go/internal/app"
-	"github.com/andy-takker/telegram_channel_parser_go/internal/config"
-	"github.com/andy-takker/telegram_channel_parser_go/internal/domain"
-	"github.com/andy-takker/telegram_channel_parser_go/internal/infra/notifier"
-	"github.com/andy-takker/telegram_channel_parser_go/internal/infra/scraper"
-	"github.com/andy-takker/telegram_channel_parser_go/internal/infra/state"
-	"github.com/andy-takker/telegram_channel_parser_go/internal/logx"
-	"github.com/andy-takker/telegram_channel_parser_go/pkg/httputil"
+	"github.com/andy-takker/telegram_channel_watcher_go/internal/app"
+	"github.com/andy-takker/telegram_channel_watcher_go/internal/config"
+	"github.com/andy-takker/telegram_channel_watcher_go/internal/domain"
+	"github.com/andy-takker/telegram_channel_watcher_go/internal/infra/notifier"
+	"github.com/andy-takker/telegram_channel_watcher_go/internal/infra/scraper"
+	"github.com/andy-takker/telegram_channel_watcher_go/internal/infra/state"
+	"github.com/andy-takker/telegram_channel_watcher_go/internal/logx"
+	"github.com/andy-takker/telegram_channel_watcher_go/pkg/httputil"
 
 	_ "net/http/pprof"
 )

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/andy-takker/telegram_channel_parser_go/internal/domain"
+	"github.com/andy-takker/telegram_channel_watcher_go/internal/domain"
 )
 
 type App struct {

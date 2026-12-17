@@ -7,7 +7,7 @@ import (
 
 	"github.com/PuerkitoBio/goquery"
 
-	"github.com/andy-takker/telegram_channel_parser_go/internal/domain"
+	"github.com/andy-takker/telegram_channel_watcher_go/internal/domain"
 )
 
 type Scraper struct {

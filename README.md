@@ -1,103 +1,94 @@
-# Telegram Channerl Parser (Go)
+# Telegram Channel Watcher — Go
 
-Telegram Channel Parser is Go service that **parses a public Telegram channel** (via https://t.me/s/<channel>) and forwards new posts to a chat using the **Telegram Bot API**.
+[![CI](https://github.com/andy-takker/telegram_channel_watcher_go/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/andy-takker/telegram_channel_watcher_go/actions/workflows/ci.yml)
 
-Features:
+This small Go service monitors a public Telegram channel and forwards matching posts to a chat through the Telegram Bot API. It supports keyword filtering and an optional file-backed checkpoint for restarts. A failed batch may be retried, so duplicate notifications are possible.
 
-- 🔍 Polls the public web version of a Telegram channel (t.me/s/...)
-- 🆕 Tracks only new messages (last_seen_id)
-- 📝 Sends notifications to the configured chat via Bot API
-- 🎯 Filters messages by keyword (APP_KEYWORD, case-insensitive)
-- 💾 Stores state in memory or in a JSON file (supports persistence)
-- ⚡ Lightweight, no need for official Telegram API access
-- 🐳 Easy to run locally or in Docker
+## How it works
 
-## ⚙️ Environment Variables
+1. Every `APP_POLL_SECONDS` the service fetches the public web preview `https://t.me/s/<channel>` and parses posts from the HTML.
+2. Posts with an ID greater than the stored `last_seen_id` that contain `APP_KEYWORD` (case-insensitive substring) form a batch.
+3. Each post in the batch is sent to `APP_CHAT_ID` via `sendMessage`. After the whole batch is delivered, `last_seen_id` is set to the ID of the last sent post.
+4. The checkpoint is kept in memory, or in a JSON file when `APP_STATE_FILE` is set (written atomically via a temp file and rename).
 
-| Variable               | Required | Default | Description                                                                        |
-| ---------------------- | -------- | ------- | ---------------------------------------------------------------------------------- |
-| `APP_BOT_TOKEN`        | ✅        | -       | Telegram Bot token (123456:ABC...)                                                 |
-| `APP_CHAT_ID`          | ✅        | -       | Chat/channel ID where messages will be sent                                        |
-| `APP_CHANNEL_USERNAME` | ✅        | -       | Channel username without @ (e.g., mychannel)                                       |
-| `APP_POLL_SECONDS`     | ❌        | 5       | Polling interval in seconds                                                        |
-| `APP_STATE_FILE`       | ❌        | -       | Path to JSON file for storing last_seen_id (e.g. ./last_seen.json)                 |
-| `APP_KEYWORD`          | ❌        | -       | Keyword for filtering posts (case-insensitive). If empty → all posts are forwarded |
+No official Telegram client API (MTProto) access is needed; only a bot token.
 
-## 🚀 Running
+## Configuration
 
-### Locally
+| Variable               | Required | Default | Description                                                                    |
+| ---------------------- | -------- | ------- | ------------------------------------------------------------------------------ |
+| `APP_BOT_TOKEN`        | yes      | –       | Bot token (`123456:ABC...`)                                                    |
+| `APP_CHAT_ID`          | yes      | –       | Chat or channel ID to send notifications to                                    |
+| `APP_CHANNEL_USERNAME` | yes      | –       | Public channel username, with or without `@`                                   |
+| `APP_KEYWORD`          | yes      | –       | Keyword to match in post text (case-insensitive)                               |
+| `APP_POLL_SECONDS`     | no       | `5`     | Polling interval in seconds                                                    |
+| `APP_STATE_FILE`       | no       | –       | Path to a JSON file with `last_seen_id`. If unset, the position is kept in memory and lost on restart |
+
+The service exits on start if a required variable is missing.
+
+## Running
+
+Locally (Go 1.24+):
 
 ```bash
-# install dependencies
-go mod tidy
-
-# export environment variables
 export APP_BOT_TOKEN="123456:ABC..."
 export APP_CHAT_ID="123456789"
 export APP_CHANNEL_USERNAME="mychannel"
-export APP_POLL_SECONDS=5
-export APP_KEYWORD="bitcoin"
+export APP_KEYWORD="release"
+export APP_STATE_FILE="./last_seen.json"
 
-# run
-go run ./cmd/poller/main.go
+go run ./cmd/poller
 ```
 
-### Docker
+Docker — mount a volume **and** point `APP_STATE_FILE` into it, otherwise the checkpoint stays in memory:
 
 ```bash
-# build image
-docker build -t telegram-channel-parser .
+docker build -t telegram-channel-watcher .
 
-# run container
-docker run -it --rm \
+docker run --rm \
   -e APP_BOT_TOKEN="123456:ABC..." \
   -e APP_CHAT_ID="123456789" \
   -e APP_CHANNEL_USERNAME="mychannel" \
-  -e APP_KEYWORD="bitcoin" \
-  -v $(pwd)/data:/data \
-  telegram-channel-parser
+  -e APP_KEYWORD="release" \
+  -e APP_STATE_FILE=/data/last_seen.json \
+  -v "$(pwd)/data:/data" \
+  telegram-channel-watcher
 ```
 
-> When mounting /data, the service will persist last_seen.json with the last seen message ID.
-
-## 🧰 Makefile Commands
-
-- `make fmt` - format code (`go fmt ./...`)
-- `make lint` - run linter (`golangci-lint run`)
-- `make test` - run tests with `-race` and coverage
-- `make build` - build binary into `./bin/poller`
-- `make run` - run the service locally
-- `make clean` - remove build artifacts
-
-## 🧪 Testing
-
-Run all tests:
+## Development
 
 ```bash
-go test ./...
+make vet     # go vet ./...
+make test    # go test -v -race -cover ./...
+make run     # go run ./cmd/poller
+make build   # binary in ./bin/poller
 ```
 
-With race detector and coverage:
+Tests use the standard `testing` package and do not touch the network. They cover keyword filtering, restoring the position from the state file after a restart, a send failure in the middle of a batch, and HTML parsing.
 
-```bash
-go test -race -cover ./...
+## Limitations
+
+- **At-least-once delivery.** The checkpoint is saved only after the whole batch is sent. If a send fails mid-batch, the next tick re-sends the posts that were already delivered, so duplicates are possible. Posts are never skipped because of a failed send.
+- Errors writing the state file are not reported; the in-memory position keeps advancing.
+- Only posts visible on the `t.me/s/<channel>` page are seen. If more new posts appear between polls than the page shows, the older ones are missed.
+- Post text is truncated to 600 characters.
+- Scraping depends on Telegram's public HTML markup and breaks if it changes.
+
+## Project structure
+
+```
+cmd/poller/            entrypoint, wiring
+internal/app/          polling loop, filtering, batching
+internal/config/       environment configuration
+internal/domain/       entities and interfaces (Scraper, Notifier, State)
+internal/infra/
+  scraper/             fetch and parse t.me/s/<channel>
+  notifier/            Telegram Bot API client
+  state/               in-memory and JSON-file checkpoint
+internal/logx/         logging setup
+pkg/httputil/          preconfigured http.Client
 ```
 
-## 📦 Project Structure
+## License
 
-```
-telegram_channel_parser_go/
-├── cmd/poller/        # entrypoint
-├── internal/
-│   ├── app/           # business logic (polling loop, filtering)
-│   ├── config/        # configuration
-│   ├── scraper/       # parse t.me/s/<channel>
-│   ├── notifier/      # Telegram Bot API client
-│   ├── state/         # last_seen_id storage
-│   └── logx/          # logging helpers
-├── pkg/httputil/      # helper http.Client
-├── deploy/            # Dockerfile, docker-compose.yml
-├── scripts/           # dev scripts
-├── Makefile
-└── README.md
-```
+[MIT](LICENSE)

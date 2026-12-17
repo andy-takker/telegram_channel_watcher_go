@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/andy-takker/telegram_channel_parser_go/internal/domain"
+	"github.com/andy-takker/telegram_channel_watcher_go/internal/domain"
 )
 
 type Telegram struct {
